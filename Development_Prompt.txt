@@ -1,0 +1,1620 @@
+Full-stack developer prompt — Implement LvlOne UI mockups (web-first) with RAWG API + MongoDB
+
+Goal
+Build a production-ready, web-first full-stack implementation of the LvlOne UI mockups. Use React (Next.js) for the web frontend, Node.js (Express or Next API routes) for backend API logic, MongoDB (Atlas) for persistence, and RAWG API for game metadata. Deliver a secure, testable, deployable app with user auth, social features (follow, feed, comments), game tracking states, reviews, lists, and import/export. Prioritize web experience (responsive, PWA-ready) with clean component structure and documentation.
+
+Project assumptions (do not ask me for clarification — proceed with best practices)
+• UI mockups are final and must be implemented pixel-accurately where practical; adopt responsive breakpoints for mobile/tablet/desktop.
+• RAWG API provides game data (covers, descriptions, platforms). Keep API key secret and call RAWG from the backend.
+• Data must be stored in MongoDB Atlas. Use Mongoose for models and validation.
+• Authentication uses secure email/password + OAuth (Google/Apple optional). Use JWT for session handling or NextAuth if using Next.js.
+• Web-first: server side rendering (SSR) or hybrid SSG/SSR for SEO on discovery pages. SPA UX for signed-in interactive areas (feed, library, review composer).
+• Use Tailwind CSS and component-driven architecture. Use accessible markup and keyboard interactions.
+
+Tech stack (recommended)
+
+Table 1 – Technology Stack Specifications
+
+| Category | Technologies |
+|----------|-------------|
+| **Frontend** | Next.js 14, React 18, TypeScript, Tailwind CSS |
+| **Backend** | Next.js API Routes, Node.js, JWT |
+| **Database** | MongoDB Atlas, Mongoose |
+| **Development Tools** | Git, NPM, ESLint |
+
+Frontend
+• Next.js (latest stable) with React and TypeScript
+• Tailwind CSS for styling (consistent with your UI mockups)
+• shadcn/ui or Radix + Tailwind for accessible primitives (optional)
+• React Query (TanStack Query) or SWR for data fetching and caching
+• Vercel for front-end deployment (or Netlify)
+
+Backend
+• Node.js + Express or Next.js API routes (TypeScript)
+• Mongoose + MongoDB Atlas
+• Redis for short-term caching (game search results, rate limit counters) — optional but recommended
+• JSON Web Tokens (JWT) or NextAuth for authentication/session management
+• Helmet, rate-limiter, input sanitization for security
+• PM2 / Docker for production process or deploy via Render/Heroku/DigitalOcean App Platform
+
+Third-party / infra
+• RAWG API (keep key server-side)
+• Cloudinary or imgix for images (optional)
+• MongoDB Atlas cluster
+• Redis (managed) for caching & rate-limiting (optional)
+• CI/CD: GitHub Actions for tests and deployments
+• Monitoring: Sentry for errors, Prometheus/Datadog optional
+
+Deliverables (code + infra + docs)
+• Frontend app implementing all mockup screens and responsive behaviors.
+• Backend API with documented endpoints, auth, DB schemas, validations.
+• RAWG integration layer (server-side) with caching and error handling.
+• MongoDB schema definitions (Mongoose).
+• Unit tests (Jest) and end-to-end tests (Playwright or Cypress) for core flows.
+• CI pipeline and deployment scripts.
+• README with setup, env vars, API contract, and migration/import/export instructions.
+• Minimal seed dataset and Postman / OpenAPI spec for backend.
+
+User stories & acceptance criteria (core flows)
+
+Sign up / Sign in
+• As a user I can sign up with email/password and sign-in with OAuth.
+Acceptance: Registration stores hashed password (bcrypt); verification email flow optional; after sign-in client receives a secure session token; protected routes return 401 when unauthenticated.
+
+Game discovery & detail pages (web-first SEO)
+• As any visitor I can search games, view trending lists, and open a game detail page.
+Acceptance: Discovery pages render server-side for SEO; game detail fetches RAWG metadata plus aggregated community data (avg rating, review count) from MongoDB; RAWG API key not exposed client-side.
+
+Library / Track games (Played, Playing, Wishlist, Dropped, Favorite)
+• As a user I can add games to my library and change statuses.
+Acceptance: Library shows quick-add actions; entries store userId, gameId (RAWG id), status, progress, hours; changes reflect instantly in UI (optimistic updates) and persist.
+
+Reviews & ratings
+• As a user I can write reviews, rate games, edit/delete my reviews.
+Acceptance: Reviews saved to MongoDB, visible on game detail, paginated; average rating computed and cached.
+
+Social feed & follow
+• As a user I can follow others and see their activity in my feed.
+Acceptance: Feed aggregates followees’ activities (status changes, new reviews, lists) sorted by time; feed supports infinite scroll.
+
+Lists & sharing
+• As a user I can create public/private lists, add games, reorder, and share links.
+Acceptance: Public lists accessible by URL; list privacy respected; list ownership enforced for edits.
+
+Comments, likes, notifications
+• As a user I can comment on reviews and like activities; I receive notifications for relevant events.
+Acceptance: Comment threads shown under reviews; likes increment counters; notifications created and retrievable by user; real-time optional (WebSocket or polling).
+
+User profile & badges
+• User profile shows avatar, stats, badges, and lists. Badges are awarded by rules (first review, 10 games completed, etc.).
+Acceptance: Stats accurate; badges computed server-side and updated on events.
+
+Import/Export library (CSV/JSON)
+• Users can export their library and import a CSV/JSON to populate their shelf.
+Acceptance: Import validator and conflict handling; export downloads file with game ids and statuses.
+
+API design (sample endpoints)
+
+Table 5 – API Endpoints and Methods
+
+The API implements the following endpoints:
+
+| Category | Method | Endpoint | Description |
+|----------|--------|----------|-------------|
+| **Authentication** | POST | `/api/auth/register` | Register new user with {name, email, password} |
+| | POST | `/api/auth/login` | Login with {email, password}, returns JWT |
+| | POST | `/api/auth/oauth` | OAuth exchange endpoint |
+| | GET | `/api/auth/me` | Returns current authenticated user |
+| **Users & Social** | GET | `/api/users/:username` | Get user profile + public stats |
+| | POST | `/api/users/:id/follow` | Follow/unfollow user |
+| **Games** | GET | `/api/games/search?q=&page=&platform=` | Search games (proxy to RAWG + cache) |
+| | GET | `/api/games/:rawgId` | Get game details (RAWG metadata + DB aggregates) |
+| | POST | `/api/games/sync/:rawgId` | (Admin) Store game snapshot in local collection |
+| **Library** | GET | `/api/library` | Get user library (paginated, filters) |
+| | POST | `/api/library` | Add/update library entry {rawgId, status, progress, hours} |
+| | DELETE | `/api/library/:id` | Remove library entry |
+| **Reviews** | POST | `/api/reviews` | Create review {rawgId, rating, body, spoiler} |
+| | GET | `/api/games/:rawgId/reviews?page=` | Get reviews for a game (paginated) |
+| | PUT | `/api/reviews/:id` | Edit review |
+| | DELETE | `/api/reviews/:id` | Delete review |
+| **Comments** | POST | `/api/reviews/:id/comments` | Create comment on review |
+| **Lists** | GET | `/api/lists` | Get user's lists |
+| | POST | `/api/lists` | Create new list |
+| | PUT | `/api/lists/:id` | Update list |
+| | GET | `/api/lists/:id` | View specific list |
+| **Feed & Activity** | GET | `/api/feed?page=` | Get aggregated followees' activities (paginated) |
+| | POST | `/api/activity` | Internal endpoint to record actions |
+| **Notifications** | GET | `/api/notifications` | Get user notifications |
+| | POST | `/api/notifications/mark-read` | Mark notifications as read |
+| **Admin** | GET | `/api/admin/reports` | Get moderation reports |
+| | POST | `/api/admin/ban-user` | Ban user (admin only) |
+
+Comprehensive API Endpoint Documentation including request methods, parameters, responses, and error codes
+
+**Base URL**: `/api`
+
+**Authentication**: Most endpoints require JWT token in `Authorization: Bearer <token>` header (except public endpoints)
+
+---
+
+### Authentication Endpoints
+
+#### `POST /api/auth/register`
+Register a new user account.
+
+**Request Body**:
+```json
+{
+  "name": "John Doe",
+  "username": "johndoe",
+  "email": "john@example.com",
+  "password": "securepassword123"
+}
+```
+
+**Validation**:
+- `name`: String, 1-100 characters, required
+- `username`: String, 3-30 characters, alphanumeric/underscore/hyphen only, unique, required
+- `email`: Valid email format, unique, required
+- `password`: String, minimum 8 characters, required
+
+**Success Response** (201):
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "507f1f77bcf86cd799439011",
+    "username": "johndoe",
+    "email": "john@example.com",
+    "name": "John Doe"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "username", "message": "..."}] }`
+- `400`: User exists - `{ "error": "User with this email or username already exists" }`
+- `500`: Server error - `{ "error": "Registration failed" }`
+
+---
+
+#### `POST /api/auth/login`
+Authenticate user and receive JWT token.
+
+**Request Body**:
+```json
+{
+  "email": "john@example.com",
+  "password": "securepassword123"
+}
+```
+
+**Validation**:
+- `email`: Valid email format, required
+- `password`: String, minimum 1 character, required
+
+**Success Response** (200):
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "507f1f77bcf86cd799439011",
+    "username": "johndoe",
+    "email": "john@example.com",
+    "name": "John Doe",
+    "avatarUrl": "https://..."
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "email", "message": "..."}] }`
+- `401`: Invalid credentials - `{ "error": "Invalid credentials" }`
+- `401`: OAuth user - `{ "error": "Please sign in with your OAuth provider" }`
+- `500`: Server error - `{ "error": "Login failed" }`
+
+---
+
+#### `GET /api/auth/me`
+Get current authenticated user information.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Success Response** (200):
+```json
+{
+  "id": "507f1f77bcf86cd799439011",
+  "username": "johndoe",
+  "email": "john@example.com",
+  "name": "John Doe",
+  "avatarUrl": "https://...",
+  "bio": "Gaming enthusiast",
+  "stats": {
+    "gamesPlayed": 45,
+    "avgRating": 4.2,
+    "hoursPlayed": 320,
+    "reviewsCount": 12,
+    "followersCount": 25,
+    "followingCount": 10
+  },
+  "badges": ["first_review", "games_master"],
+  "settings": {
+    "emailNotifications": true,
+    "privacy": "public"
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: User not found - `{ "error": "User not found" }`
+- `500`: Server error - `{ "error": "Failed to fetch user" }`
+
+---
+
+### User Endpoints
+
+#### `GET /api/users/:username`
+Get user profile and public statistics.
+
+**URL Parameters**:
+- `username`: String (path parameter)
+
+**Success Response** (200):
+```json
+{
+  "user": {
+    "_id": "507f1f77bcf86cd799439011",
+    "username": "johndoe",
+    "name": "John Doe",
+    "avatarUrl": "https://...",
+    "bio": "Gaming enthusiast",
+    "stats": {
+      "gamesPlayed": 45,
+      "avgRating": 4.2,
+      "hoursPlayed": 320,
+      "gamesCount": 45,
+      "reviewsCount": 12,
+      "listsCount": 5
+    }
+  }
+}
+```
+
+**Error Responses**:
+- `404`: User not found - `{ "error": "User not found" }`
+- `500`: Server error - `{ "error": "Failed to fetch user" }`
+
+---
+
+#### `POST /api/users/:username/follow`
+Follow or unfollow a user.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `username`: String (path parameter)
+
+**Success Response** (200):
+```json
+{
+  "following": true,
+  "message": "Followed"
+}
+```
+
+**Error Responses**:
+- `400`: Cannot follow self - `{ "error": "Cannot follow yourself" }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: User not found - `{ "error": "User not found" }`
+- `500`: Server error - `{ "error": "Failed to follow user" }`
+
+---
+
+### Games Endpoints
+
+#### `GET /api/games/search`
+Search games using RAWG API.
+
+**Query Parameters**:
+- `q`: String (required) - Search query
+- `page`: Number (optional, default: 1) - Page number
+- `pageSize`: Number (optional, default: 20) - Results per page
+- `platform`: String (optional) - Platform filter
+
+**Success Response** (200):
+```json
+{
+  "count": 150,
+  "next": "https://api.rawg.io/api/games?page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 3498,
+      "name": "Grand Theft Auto V",
+      "slug": "grand-theft-auto-v",
+      "coverImage": "https://...",
+      "released": "2013-09-17",
+      "rating": 4.5,
+      "platforms": ["PC", "PlayStation 5"],
+      "genres": ["Action", "Adventure"],
+      "description": "Game description..."
+    }
+  ]
+}
+```
+
+**Error Responses**:
+- `400`: Missing query - `{ "error": "Query parameter \"q\" is required" }`
+- `429`: Rate limit - `{ "error": "API rate limit exceeded. Please try again in a moment." }`
+- `500`: Server error - `{ "error": "Failed to search games" }`
+- `503`: Connection error - `{ "error": "Unable to connect to RAWG API. Please check your internet connection." }`
+
+---
+
+#### `GET /api/games/:rawgId`
+Get detailed game information with community data.
+
+**URL Parameters**:
+- `rawgId`: Number (path parameter) - RAWG game ID
+
+**Headers**: `Authorization: Bearer <token>` (optional) - If provided, includes user's library entry
+
+**Success Response** (200):
+```json
+{
+  "id": 3498,
+  "name": "Grand Theft Auto V",
+  "slug": "grand-theft-auto-v",
+  "description": "Game description...",
+  "coverImage": "https://...",
+  "released": "2013-09-17",
+  "rating": 4.5,
+  "platforms": [...],
+  "genres": [...],
+  "screenshots": [...],
+  "developers": [...],
+  "publishers": [...],
+  "metacritic": 96,
+  "playtime": 25,
+  "stores": [...],
+  "communityRating": 4.3,
+  "reviewCount": 45,
+  "userLibraryEntry": {
+    "status": "playing",
+    "progress": 65,
+    "hours": 15,
+    "rating": 5
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Invalid ID - `{ "error": "Invalid game ID" }`
+- `404`: Game not found - `{ "error": "Game not found." }`
+- `429`: Rate limit - `{ "error": "API rate limit exceeded. Please try again in a moment." }`
+- `500`: Server error - `{ "error": "Failed to fetch game" }`
+- `503`: Connection error - `{ "error": "Unable to connect to RAWG API. Please check your internet connection." }`
+
+---
+
+### Library Endpoints
+
+#### `GET /api/library`
+Get user's game library with optional filters.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Query Parameters**:
+- `status`: String (optional) - Filter by status: `playing`, `played`, `wishlist`, `dropped`, `favorite`
+- `rawgId`: Number (optional) - Check if specific game is in library
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 20) - Results per page
+
+**Success Response** (200):
+```json
+{
+  "entries": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "userId": "507f1f77bcf86cd799439012",
+      "rawgId": 3498,
+      "title": "Grand Theft Auto V",
+      "coverUrl": "https://...",
+      "platforms": ["PC"],
+      "status": "playing",
+      "progress": 65,
+      "hours": 15,
+      "rating": 5,
+      "note": "Great game!",
+      "createdAt": "2024-01-15T10:00:00Z",
+      "updatedAt": "2024-01-20T14:30:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 45,
+    "pages": 3
+  }
+}
+```
+
+**Special Case** (rawgId query):
+```json
+{
+  "entry": {
+    "_id": "507f1f77bcf86cd799439011",
+    "status": "playing",
+    "rawgId": 3498
+  },
+  "found": true
+}
+```
+
+**Error Responses**:
+- `400`: Invalid rawgId - `{ "error": "Invalid rawgId" }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to fetch library" }`
+
+---
+
+#### `POST /api/library`
+Add or update a game in user's library.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Request Body**:
+```json
+{
+  "rawgId": 3498,
+  "title": "Grand Theft Auto V",
+  "coverUrl": "https://...",
+  "platforms": ["PC", "PlayStation 5"],
+  "status": "playing",
+  "progress": 65,
+  "hours": 15,
+  "rating": 5,
+  "note": "Great game!"
+}
+```
+
+**Validation**:
+- `rawgId`: Number, required
+- `title`: String, required
+- `coverUrl`: String, optional
+- `platforms`: Array of strings, optional
+- `status`: Enum (`playing`, `played`, `wishlist`, `dropped`, `favorite`), required
+- `progress`: Number, 0-100, optional
+- `hours`: Number, >= 0, optional
+- `rating`: Number, 1-5, optional
+- `note`: String, optional
+
+**Success Response** (201):
+```json
+{
+  "entry": {
+    "_id": "507f1f77bcf86cd799439011",
+    "userId": "507f1f77bcf86cd799439012",
+    "rawgId": 3498,
+    "title": "Grand Theft Auto V",
+    "status": "playing",
+    "progress": 65,
+    "hours": 15,
+    "rating": 5,
+    "createdAt": "2024-01-15T10:00:00Z",
+    "updatedAt": "2024-01-20T14:30:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "status", "message": "..."}] }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to add game" }`
+
+---
+
+#### `PUT /api/library/:id`
+Update a library entry.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - Library entry ID
+
+**Request Body** (all fields optional):
+```json
+{
+  "status": "played",
+  "progress": 100,
+  "hours": 25,
+  "rating": 5,
+  "note": "Completed!"
+}
+```
+
+**Success Response** (200):
+```json
+{
+  "entry": {
+    "_id": "507f1f77bcf86cd799439011",
+    "status": "played",
+    "progress": 100,
+    "hours": 25,
+    "rating": 5
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: Entry not found - `{ "error": "Entry not found" }`
+- `500`: Server error - `{ "error": "Failed to update entry" }`
+
+---
+
+#### `DELETE /api/library/:id`
+Remove a game from user's library.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - Library entry ID
+
+**Success Response** (200):
+```json
+{
+  "message": "Entry deleted"
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: Entry not found - `{ "error": "Entry not found" }`
+- `500`: Server error - `{ "error": "Failed to delete entry" }`
+
+---
+
+#### `GET /api/library/stats`
+Get library statistics by status.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Success Response** (200):
+```json
+{
+  "counts": {
+    "playing": 12,
+    "played": 25,
+    "wishlist": 8,
+    "dropped": 2,
+    "favorite": 5
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to fetch library stats" }`
+
+---
+
+### Review Endpoints
+
+#### `POST /api/reviews`
+Create a new review for a game.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Request Body**:
+```json
+{
+  "rawgId": 3498,
+  "rating": 5,
+  "body": "Amazing game with incredible graphics and gameplay!",
+  "spoiler": false
+}
+```
+
+**Validation**:
+- `rawgId`: Number, required
+- `rating`: Number, 1-5, required
+- `body`: String, 1-10000 characters, required
+- `spoiler`: Boolean, optional, default: false
+
+**Success Response** (201):
+```json
+{
+  "review": {
+    "_id": "507f1f77bcf86cd799439011",
+    "userId": "507f1f77bcf86cd799439012",
+    "rawgId": 3498,
+    "rating": 5,
+    "body": "Amazing game with incredible graphics and gameplay!",
+    "spoiler": false,
+    "likesCount": 0,
+    "commentsCount": 0,
+    "createdAt": "2024-01-15T10:00:00Z",
+    "updatedAt": "2024-01-15T10:00:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "rating", "message": "..."}] }`
+- `400`: Duplicate review - `{ "error": "You have already reviewed this game" }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to create review" }`
+
+---
+
+#### `GET /api/games/:rawgId/reviews`
+Get paginated reviews for a specific game.
+
+**URL Parameters**:
+- `rawgId`: Number (path parameter) - RAWG game ID
+
+**Query Parameters**:
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 20) - Results per page
+
+**Success Response** (200):
+```json
+{
+  "reviews": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "userId": {
+        "_id": "507f1f77bcf86cd799439012",
+        "username": "johndoe",
+        "name": "John Doe",
+        "avatarUrl": "https://..."
+      },
+      "rawgId": 3498,
+      "rating": 5,
+      "body": "Amazing game!",
+      "spoiler": false,
+      "likesCount": 10,
+      "commentsCount": 3,
+      "createdAt": "2024-01-15T10:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 45,
+    "pages": 3
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Invalid ID - `{ "error": "Invalid game ID" }`
+- `500`: Server error - `{ "error": "Failed to fetch reviews" }`
+
+---
+
+#### `PUT /api/reviews/:id`
+Update an existing review (own reviews only).
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - Review ID
+
+**Request Body** (all fields optional):
+```json
+{
+  "rating": 4,
+  "body": "Updated review text",
+  "spoiler": true
+}
+```
+
+**Validation**:
+- `rating`: Number, 1-5, optional
+- `body`: String, 1-10000 characters, optional
+- `spoiler`: Boolean, optional
+
+**Success Response** (200):
+```json
+{
+  "review": {
+    "_id": "507f1f77bcf86cd799439011",
+    "rating": 4,
+    "body": "Updated review text",
+    "spoiler": true,
+    "updatedAt": "2024-01-20T14:30:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "body", "message": "..."}] }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: Review not found - `{ "error": "Review not found" }`
+- `500`: Server error - `{ "error": "Failed to update review" }`
+
+---
+
+#### `DELETE /api/reviews/:id`
+Delete an existing review (own reviews only).
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - Review ID
+
+**Success Response** (200):
+```json
+{
+  "message": "Review deleted"
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: Review not found - `{ "error": "Review not found" }`
+- `500`: Server error - `{ "error": "Failed to delete review" }`
+
+---
+
+### Comment Endpoints
+
+#### `POST /api/comments`
+Create a comment on a review.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Request Body**:
+```json
+{
+  "reviewId": "507f1f77bcf86cd799439011",
+  "body": "Great review! I totally agree."
+}
+```
+
+**Validation**:
+- `reviewId`: String (MongoDB ObjectId), required
+- `body`: String, 1-2000 characters, required
+
+**Success Response** (201):
+```json
+{
+  "comment": {
+    "_id": "507f1f77bcf86cd799439013",
+    "userId": {
+      "_id": "507f1f77bcf86cd799439012",
+      "username": "janedoe",
+      "name": "Jane Doe",
+      "avatarUrl": "https://..."
+    },
+    "reviewId": "507f1f77bcf86cd799439011",
+    "body": "Great review! I totally agree.",
+    "createdAt": "2024-01-15T10:00:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "body", "message": "..."}] }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: Review not found - `{ "error": "Review not found" }`
+- `500`: Server error - `{ "error": "Failed to create comment" }`
+
+---
+
+#### `GET /api/reviews/:id/comments`
+Get comments for a specific review.
+
+**URL Parameters**:
+- `id`: String (path parameter) - Review ID
+
+**Query Parameters**:
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 20) - Results per page
+
+**Success Response** (200):
+```json
+{
+  "comments": [
+    {
+      "_id": "507f1f77bcf86cd799439013",
+      "userId": {
+        "_id": "507f1f77bcf86cd799439012",
+        "username": "janedoe",
+        "name": "Jane Doe",
+        "avatarUrl": "https://..."
+      },
+      "body": "Great review!",
+      "createdAt": "2024-01-15T10:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 5,
+    "pages": 1
+  }
+}
+```
+
+**Error Responses**:
+- `500`: Server error - `{ "error": "Failed to fetch comments" }`
+
+---
+
+### List Endpoints
+
+#### `GET /api/lists`
+Get lists (user's own or public lists).
+
+**Query Parameters**:
+- `userId`: String (optional) - Filter by specific user ID
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 20) - Results per page
+
+**Headers**: `Authorization: Bearer <token>` (optional) - If provided, shows user's private lists
+
+**Success Response** (200):
+```json
+{
+  "lists": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "userId": {
+        "_id": "507f1f77bcf86cd799439012",
+        "username": "johndoe",
+        "name": "John Doe",
+        "avatarUrl": "https://..."
+      },
+      "title": "Best RPGs 2024",
+      "description": "My favorite RPG games",
+      "items": [
+        {
+          "rawgId": 3498,
+          "note": "Must play!",
+          "position": 0
+        }
+      ],
+      "visibility": "public",
+      "createdAt": "2024-01-15T10:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 10,
+    "pages": 1
+  }
+}
+```
+
+**Error Responses**:
+- `500`: Server error - `{ "error": "Failed to fetch lists" }`
+
+---
+
+#### `POST /api/lists`
+Create a new list.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Request Body**:
+```json
+{
+  "title": "Best RPGs 2024",
+  "description": "My favorite RPG games",
+  "visibility": "public",
+  "items": [
+    {
+      "rawgId": 3498,
+      "note": "Must play!",
+      "position": 0
+    }
+  ]
+}
+```
+
+**Validation**:
+- `title`: String, 1-100 characters, required
+- `description`: String, max 500 characters, optional
+- `visibility`: Enum (`public`, `private`, `unlisted`), optional, default: `public`
+- `items`: Array of objects, optional, default: `[]`
+  - `rawgId`: Number, required
+  - `note`: String, optional
+  - `position`: Number, required
+
+**Success Response** (201):
+```json
+{
+  "list": {
+    "_id": "507f1f77bcf86cd799439011",
+    "userId": "507f1f77bcf86cd799439012",
+    "title": "Best RPGs 2024",
+    "description": "My favorite RPG games",
+    "items": [...],
+    "visibility": "public",
+    "createdAt": "2024-01-15T10:00:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "title", "message": "..."}] }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to create list" }`
+
+---
+
+#### `GET /api/lists/:id`
+Get a specific list by ID.
+
+**URL Parameters**:
+- `id`: String (path parameter) - List ID
+
+**Headers**: `Authorization: Bearer <token>` (required for private lists)
+
+**Success Response** (200):
+```json
+{
+  "list": {
+    "_id": "507f1f77bcf86cd799439011",
+    "userId": {
+      "_id": "507f1f77bcf86cd799439012",
+      "username": "johndoe",
+      "name": "John Doe",
+      "avatarUrl": "https://..."
+    },
+    "title": "Best RPGs 2024",
+    "description": "My favorite RPG games",
+    "items": [...],
+    "visibility": "public",
+    "createdAt": "2024-01-15T10:00:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized (private list) - `{ "error": "Unauthorized" }`
+- `404`: List not found - `{ "error": "List not found" }`
+- `500`: Server error - `{ "error": "Failed to fetch list" }`
+
+---
+
+#### `PUT /api/lists/:id`
+Update an existing list (own lists only).
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - List ID
+
+**Request Body** (all fields optional):
+```json
+{
+  "title": "Updated Title",
+  "description": "Updated description",
+  "visibility": "private",
+  "items": [...]
+}
+```
+
+**Success Response** (200):
+```json
+{
+  "list": {
+    "_id": "507f1f77bcf86cd799439011",
+    "title": "Updated Title",
+    "description": "Updated description",
+    "visibility": "private",
+    "items": [...],
+    "updatedAt": "2024-01-20T14:30:00Z"
+  }
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": [{"path": "title", "message": "..."}] }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: List not found - `{ "error": "List not found" }`
+- `500`: Server error - `{ "error": "Failed to update list" }`
+
+---
+
+#### `DELETE /api/lists/:id`
+Delete a list (own lists only).
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**URL Parameters**:
+- `id`: String (path parameter) - List ID
+
+**Success Response** (200):
+```json
+{
+  "message": "List deleted"
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: List not found - `{ "error": "List not found" }`
+- `500`: Server error - `{ "error": "Failed to delete list" }`
+
+---
+
+### Feed & Activity Endpoints
+
+#### `GET /api/feed`
+Get activity feed for authenticated user.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Query Parameters**:
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 20) - Results per page
+
+**Success Response** (200):
+```json
+{
+  "activities": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "userId": {
+        "_id": "507f1f77bcf86cd799439012",
+        "username": "johndoe",
+        "name": "John Doe",
+        "avatarUrl": "https://..."
+      },
+      "type": "review",
+      "payload": {
+        "gameId": 3498,
+        "reviewId": "507f1f77bcf86cd799439013"
+      },
+      "createdAt": "2024-01-15T10:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 100,
+    "pages": 5
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `404`: User not found - `{ "error": "User not found" }`
+- `500`: Server error - `{ "error": "Failed to fetch feed" }`
+
+---
+
+### Notification Endpoints
+
+#### `GET /api/notifications`
+Get user notifications.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Query Parameters**:
+- `page`: Number (optional, default: 1) - Page number
+- `limit`: Number (optional, default: 50) - Results per page
+
+**Success Response** (200):
+```json
+{
+  "notifications": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "userId": "507f1f77bcf86cd799439012",
+      "type": "review_like",
+      "payload": {
+        "actorId": {
+          "_id": "507f1f77bcf86cd799439014",
+          "username": "janedoe",
+          "name": "Jane Doe",
+          "avatarUrl": "https://..."
+        },
+        "reviewId": "507f1f77bcf86cd799439013"
+      },
+      "read": false,
+      "createdAt": "2024-01-15T10:00:00Z"
+    }
+  ],
+  "unreadCount": 5,
+  "pagination": {
+    "page": 1,
+    "limit": 50,
+    "total": 25,
+    "pages": 1
+  }
+}
+```
+
+**Error Responses**:
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to fetch notifications" }`
+
+---
+
+#### `POST /api/notifications/mark-read`
+Mark notifications as read.
+
+**Headers**: `Authorization: Bearer <token>` (required)
+
+**Request Body**:
+```json
+{
+  "notificationIds": ["507f1f77bcf86cd799439011", "507f1f77bcf86cd799439012"]
+}
+```
+
+**Success Response** (200):
+```json
+{
+  "message": "Notifications marked as read",
+  "count": 2
+}
+```
+
+**Error Responses**:
+- `400`: Validation error - `{ "error": "Invalid notification IDs" }`
+- `401`: Unauthorized - `{ "error": "Unauthorized" }`
+- `500`: Server error - `{ "error": "Failed to mark notifications as read" }`
+
+---
+
+### Common Error Codes
+
+| Status Code | Description | Common Causes |
+|------------|-------------|----------------|
+| `200` | Success | Request completed successfully |
+| `201` | Created | Resource created successfully |
+| `400` | Bad Request | Invalid request body, validation errors, missing required fields |
+| `401` | Unauthorized | Missing or invalid authentication token |
+| `404` | Not Found | Resource doesn't exist or user doesn't have access |
+| `429` | Too Many Requests | Rate limit exceeded (RAWG API or application rate limit) |
+| `500` | Internal Server Error | Server-side error, database connection issues |
+| `503` | Service Unavailable | External service (RAWG API) unavailable or connection issues |
+
+**Standard Error Response Format**:
+```json
+{
+  "error": "Error message here"
+}
+```
+
+For validation errors:
+```json
+{
+  "error": [
+    {
+      "path": "fieldName",
+      "message": "Validation error message"
+    }
+  ]
+}
+```
+
+Auth
+POST /api/auth/register — {name, email, password}
+POST /api/auth/login — {email, password} → returns JWT
+POST /api/auth/oauth — OAuth exchange
+GET /api/auth/me — returns current user
+
+Users & Social
+GET /api/users/:username — user profile + public stats
+POST /api/users/:id/follow — follow/unfollow
+
+Games (server proxies RAWG)
+GET /api/games/search?q=&page=&platform= — proxy to RAWG + cache
+GET /api/games/:rawgId — RAWG metadata + DB aggregates (reviews, avg rating)
+POST /api/games/sync/:rawgId — (admin) store snapshot in local games collection (optional)
+
+Library & Lists
+GET /api/library — user library (paginated, filters)
+POST /api/library — add/update entry {rawgId, status, progress, hours}
+DELETE /api/library/:id
+GET /api/lists — user lists
+POST /api/lists — create list
+PUT /api/lists/:id — update list
+GET /api/lists/:id — view list
+
+Reviews & Comments
+POST /api/reviews — create review {rawgId, rating, body, spoiler}
+GET /api/games/:rawgId/reviews?page=
+PUT /api/reviews/:id — edit
+DELETE /api/reviews/:id — delete
+POST /api/reviews/:id/comments — create comment
+
+Feed & Activity
+GET /api/feed?page= — aggregated followees’ activities
+POST /api/activity — internal endpoint to record actions (review created, status change, etc.)
+
+Notifications
+GET /api/notifications
+POST /api/notifications/mark-read
+
+Admin / Moderation (optional)
+GET /api/admin/reports
+POST /api/admin/ban-user
+
+MongoDB schemas (high-level)
+
+Table 6 – Database Models and Relationships
+
+| Model | Key Fields | Relationships |
+|-------|------------|---------------|
+| **User** | `_id`, `username` (unique), `email` (unique), `passwordHash`, `name`, `avatarUrl`, `bio`, `createdAt`, `settings`, `stats` {gamesPlayed, avgRating, hoursPlayed}, `badges[]` | Referenced by: GameEntry.userId, Review.userId, Comment.userId, List.userId, Activity.userId, Notification.userId |
+| **GameEntry** (Library Item) | `_id`, `userId`, `rawgId`, `title`, `coverUrl`, `platforms[]`, `status`, `progress`, `hours`, `rating` (optional), `createdAt`, `updatedAt` | References: User (_id → userId), GameSnapshot (rawgId → rawgId) |
+| **GameSnapshot** (Cache) | `rawgId`, `title`, `slug`, `platforms`, `genres`, `coverUrl`, `description`, `rawgMeta`, `cachedAt` | Referenced by: GameEntry.rawgId, Review.rawgId, List.items[].rawgId |
+| **Review** | `_id`, `userId`, `rawgId`, `rating`, `body`, `spoiler`, `likesCount`, `commentsCount`, `createdAt`, `updatedAt` | References: User (_id → userId), GameSnapshot (rawgId → rawgId)<br/>Has many: Comment (reviewId) |
+| **Comment** | `_id`, `userId`, `reviewId`, `body`, `createdAt` | References: User (_id → userId), Review (_id → reviewId) |
+| **List** | `_id`, `userId`, `title`, `description`, `items[]` [{rawgId, note, position}], `visibility`, `createdAt` | References: User (_id → userId), GameSnapshot (items[].rawgId → rawgId) |
+| **Activity** | `_id`, `userId`, `type` (review\|status\|list\|follow), `payload`, `createdAt` | References: User (_id → userId) |
+| **Notification** | `_id`, `userId`, `type`, `payload`, `read`, `createdAt` | References: User (_id → userId) |
+
+User
+• _id, username (unique), email (unique), passwordHash, name, avatarUrl, bio, createdAt, settings, stats {gamesPlayed, avgRating, hoursPlayed}, badges[]
+
+GameEntry (user library item)
+• _id, userId, rawgId, title, coverUrl, platforms[], status, progress, hours, rating (optional), createdAt, updatedAt
+
+GameSnapshot (optional local cache)
+• rawgId, title, slug, platforms, genres, coverUrl, description, rawgMeta, cachedAt
+
+Review
+• _id, userId, rawgId, rating, body, spoiler, likesCount, commentsCount, createdAt, updatedAt
+
+Comment
+• _id, userId, reviewId, body, createdAt
+
+List
+• _id, userId, title, description, items [{rawgId, note, position}], visibility, createdAt
+
+Activity
+• _id, userId, type (review|status|list|follow), payload, createdAt
+
+Notification
+• _id, userId, type, payload, read, createdAt
+
+Indexing & performance notes
+• Index userId on library, reviews, activity collections.
+• Index rawgId in reviews and library for fast aggregations.
+• Use aggregation pipelines to compute avg rating and review counts; cache aggregated results in a GameAggregates collection with TTL or manual invalidation.
+• Cache RAWG search and game detail responses in Redis for short durations (e.g., 10–60 minutes) to reduce RAWG rate use.
+• Implement server-side rate limiters per IP and per authenticated user to protect endpoints.
+
+Common database queries used in application with performance characteristics and execution plans
+
+**User Queries**
+
+1. **Find User by Username**
+   ```javascript
+   User.findOne({ username }).select('-passwordHash').lean()
+   ```
+   - **Purpose**: User profile lookup
+   - **Index**: `{ username: 1 }` (unique index, automatically created)
+   - **Performance**: O(log n) - Index scan, very fast (<5ms)
+   - **Execution Plan**: Index scan on username → single document fetch
+   - **Usage**: `/api/users/:username`, authentication flows
+
+2. **Find User by ID**
+   ```javascript
+   User.findById(userId).select('-passwordHash')
+   ```
+   - **Purpose**: Get authenticated user data
+   - **Index**: `{ _id: 1 }` (default primary key)
+   - **Performance**: O(log n) - Primary key lookup, fastest (<2ms)
+   - **Execution Plan**: Direct _id index lookup
+   - **Usage**: `/api/auth/me`, user context
+
+3. **Find User by Email/Username (Auth)**
+   ```javascript
+   User.findOne({ $or: [{ email }, { username }] })
+   ```
+   - **Purpose**: Registration/login validation
+   - **Indexes**: `{ email: 1 }`, `{ username: 1 }` (both indexed)
+   - **Performance**: O(log n) - Two index scans, returns first match (<10ms)
+   - **Execution Plan**: Parallel index scans on email and username
+   - **Usage**: `/api/auth/register`, `/api/auth/login`
+
+**GameEntry (Library) Queries**
+
+4. **Get User Library with Filters**
+   ```javascript
+   GameEntry.find({ userId, status })
+     .sort({ updatedAt: -1 })
+     .skip(skip)
+     .limit(limit)
+   ```
+   - **Purpose**: Paginated library retrieval
+   - **Index**: `{ userId: 1, status: 1 }` (compound index)
+   - **Performance**: O(n) - Index scan with sort, moderate (20-100ms for 1000 entries)
+   - **Execution Plan**: Index scan on (userId, status) → in-memory sort on updatedAt → skip/limit
+   - **Optimization**: Consider `{ userId: 1, updatedAt: -1 }` compound index for better sort performance
+   - **Usage**: `/api/library?status=playing&page=1`
+
+5. **Find Specific Game in Library**
+   ```javascript
+   GameEntry.findOne({ userId, rawgId }).lean()
+   ```
+   - **Purpose**: Check if game exists in user library
+   - **Index**: `{ userId: 1, rawgId: 1 }` (unique compound index)
+   - **Performance**: O(log n) - Index scan, very fast (<5ms)
+   - **Execution Plan**: Compound index lookup → single document fetch
+   - **Usage**: `/api/library?rawgId=123`, game detail page
+
+6. **Library Stats Aggregation**
+   ```javascript
+   GameEntry.aggregate([
+     { $match: { userId } },
+     { $group: { _id: '$status', count: { $sum: 1 } } }
+   ])
+   ```
+   - **Purpose**: Count games by status (playing, played, wishlist, etc.)
+   - **Index**: `{ userId: 1 }` (used for $match stage)
+   - **Performance**: O(n) - Index scan + grouping, fast (10-50ms)
+   - **Execution Plan**: Index scan on userId → group by status → count
+   - **Usage**: `/api/library/stats`
+
+7. **Upsert Library Entry**
+   ```javascript
+   GameEntry.findOneAndUpdate(
+     { userId, rawgId },
+     { /* update fields */ },
+     { upsert: true, new: true }
+   )
+   ```
+   - **Purpose**: Add or update game in library
+   - **Index**: `{ userId: 1, rawgId: 1 }` (unique constraint)
+   - **Performance**: O(log n) + write - Index lookup + update/insert (10-30ms)
+   - **Execution Plan**: Index lookup → update document or insert new
+   - **Usage**: `/api/library` POST
+
+**Review Queries**
+
+8. **Get Reviews for Game (Paginated)**
+   ```javascript
+   Review.find({ rawgId })
+     .populate('userId', 'username name avatarUrl')
+     .sort({ createdAt: -1 })
+     .skip(skip)
+     .limit(limit)
+     .lean()
+   ```
+   - **Purpose**: Display game reviews with pagination
+   - **Index**: `{ rawgId: 1, createdAt: -1 }` (compound index)
+   - **Performance**: O(log n + m) - Index scan + populate, moderate (50-200ms)
+   - **Execution Plan**: Index scan on rawgId → sort by createdAt → populate userId → skip/limit
+   - **Optimization**: `.lean()` avoids Mongoose hydration overhead
+   - **Usage**: `/api/games/:rawgId/reviews?page=1`
+
+9. **Check Duplicate Review**
+   ```javascript
+   Review.findOne({ userId, rawgId })
+   ```
+   - **Purpose**: Prevent duplicate reviews per user/game
+   - **Index**: `{ userId: 1, rawgId: 1 }` (unique compound index)
+   - **Performance**: O(log n) - Index lookup, very fast (<5ms)
+   - **Execution Plan**: Compound index lookup
+   - **Usage**: `/api/reviews` POST validation
+
+10. **Calculate Average Rating**
+    ```javascript
+    Review.find({ rawgId })
+    // Then: reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+    ```
+    - **Purpose**: Compute community rating for game
+    - **Index**: `{ rawgId: 1 }`
+    - **Performance**: O(n) - Index scan + reduce, moderate (20-100ms)
+    - **Optimization**: Cache result or use aggregation pipeline for better performance
+    - **Better Alternative**: 
+      ```javascript
+      Review.aggregate([
+        { $match: { rawgId } },
+        { $group: { _id: null, avgRating: { $avg: '$rating' }, count: { $sum: 1 } } }
+      ])
+      ```
+    - **Usage**: `/api/games/:rawgId` (game detail page)
+
+**Activity & Feed Queries**
+
+11. **Get Activity Feed**
+    ```javascript
+    Activity.find({})
+      .populate('userId', 'username name avatarUrl')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean()
+    ```
+    - **Purpose**: Display user activity feed
+    - **Index**: `{ createdAt: -1 }` (recommended) or `{ userId: 1, createdAt: -1 }`
+    - **Performance**: O(n) - Collection scan or index scan, moderate to slow (50-500ms depending on collection size)
+    - **Execution Plan**: Index scan on createdAt → populate → skip/limit
+    - **Optimization**: Add compound index `{ userId: 1, createdAt: -1 }` and filter by followed users
+    - **Future Enhancement**: Filter by `userId: { $in: followedUserIds }`
+    - **Usage**: `/api/feed?page=1`
+
+**List Queries**
+
+12. **Get User Lists with Visibility Filter**
+    ```javascript
+    List.find({ userId, visibility: 'public' })
+      .populate('userId', 'username name avatarUrl')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean()
+    ```
+    - **Purpose**: Retrieve public or user's own lists
+    - **Index**: `{ userId: 1 }` (recommended), `{ userId: 1, visibility: 1 }` (better)
+    - **Performance**: O(log n + m) - Index scan + populate, moderate (30-150ms)
+    - **Execution Plan**: Index scan on userId → filter visibility → populate → sort → skip/limit
+    - **Usage**: `/api/lists?userId=123`
+
+13. **Count Documents (Parallel Queries)**
+    ```javascript
+    Promise.all([
+      GameEntry.countDocuments({ userId }),
+      Review.countDocuments({ userId }),
+      List.countDocuments({ userId, visibility: 'public' })
+    ])
+    ```
+    - **Purpose**: Get user statistics
+    - **Indexes**: `{ userId: 1 }` on each collection
+    - **Performance**: O(log n) × 3 - Parallel index scans, fast (20-60ms total)
+    - **Execution Plan**: Three parallel index scans with count
+    - **Usage**: `/api/users/:username` (user profile stats)
+
+**Performance Recommendations**
+
+- **Compound Indexes**: Create compound indexes for common query patterns:
+  - `GameEntry`: `{ userId: 1, status: 1, updatedAt: -1 }`
+  - `Review`: `{ rawgId: 1, createdAt: -1 }` (already exists)
+  - `Activity`: `{ userId: 1, createdAt: -1 }` (for feed filtering)
+  - `List`: `{ userId: 1, visibility: 1 }`
+
+- **Query Optimization Techniques**:
+  - Use `.lean()` for read-only queries (removes Mongoose overhead)
+  - Use `.select()` to limit fields fetched
+  - Use aggregation pipelines for complex calculations
+  - Implement caching for frequently accessed computed values (avg ratings, counts)
+  - Use pagination to limit result sets
+
+- **Index Maintenance**:
+  - Monitor index usage with `db.collection.aggregate([{ $indexStats: {} }])`
+  - Remove unused indexes to improve write performance
+  - Consider TTL indexes for temporary data (notifications, activity logs)
+
+- **Query Patterns to Avoid**:
+  - Full collection scans without indexes
+  - Large `.skip()` values (use cursor-based pagination for deep pages)
+  - Over-populating referenced documents (use `.select()` to limit fields)
+
+RAWG API integration (practical guidance)
+• Keep RAWG API key in server environment variables (DO NOT expose to client).
+• Use RAWG endpoints: /games, /games/{id}, /games/{id}/screenshots, search query parameters (page_size, platforms). Reference RAWG docs for exact query string.
+• Implement retry/backoff on 429/5xx responses.
+• Cache results in Redis and persist lightweight snapshots in GameSnapshot if you want permanently available minimal data.
+• Respect RAWG rate limits — implement per-key caps and queue large bulk requests.
+
+Authentication & security
+• Hash passwords with bcrypt (work factor e.g., 12) and never store plain text.
+• Protect routes with JWT signed with strong secret; store refresh tokens securely if used. Use httpOnly cookies for tokens on web.
+• Validate and sanitize incoming data (express-validator or Zod).
+• Use CORS properly (whitelist front-end origin).
+• Secure headers via Helmet.
+• CSRF protections if using cookie-based auth.
+• Limit upload sizes and validate image types for avatars.
+
+Frontend architecture & component map
+
+Pages / Routes (Next.js suggestions)
+/ — Home feed (public or personalized)
+/explore — Discovery / trending / categories
+/search — search results
+/games/[slug] — Game detail (SSR)
+/library — My library (protected)
+/lists — My lists (protected)
+/lists/[id] — public list view
+/users/[username] — Profile page
+/auth/login, /auth/register — Auth flows
+/settings — user settings
+/notifications — notifications panel
+
+Components (examples)
+• Shared: Header (search bar), Footer, ResponsiveSidebar, Toasts, Modal.
+• UI atoms: Button, Card, Avatar, IconButton, Tag, Badge, RatingStars, StatusChip.
+• Game: GameCard, GameGrid, GameDetailHeader, RatingHistogram.
+• Social: ActivityCard, ReviewCard, CommentThread, FollowButton.
+• Library: LibraryTabs, LibraryItemCard, BulkImportModal.
+• Forms: ReviewEditor (rich text minimal), ListEditor, ProfileEditor.
+
+State & data fetching
+• Use React Query (TanStack) to cache server data, handle optimistic updates for likes, follow, library edits.
+• Use SSR/SSG for discover and game detail (getServerSideProps / getStaticProps incremental) to preserve SEO and initial render speed.
+• Use web sockets (Socket.io) for real-time notifications and live feed updates — optional.
+
+Testing strategy
+• Unit tests: Jest + React Testing Library for components.
+• Integration tests: API route tests with Supertest.
+• E2E tests: Cypress or Playwright for critical flows (signup, add library item, write review, follow, feed).
+• Add linting (ESLint), type checking (TypeScript), and Prettier formatting hooks.
+• Write test seeds and teardown scripts for CI.
+
+CI/CD and deployment
+• GitHub Actions pipeline: run lint → tests → build → deploy.
+• Frontend deploy to Vercel (zero config with Next.js) or Netlify. Use environment variables for RAWG and API URLs.
+• Backend deploy to Render/Heroku/PlanetScale via Docker or direct Node service. Alternatively, host backend as Next.js API routes and deploy front+api to Vercel.
+• MongoDB Atlas: configure IP access, create DB user with scoped permissions.
+• Use managed Redis if caching chosen.
+• Use cloud storage (S3) or Cloudinary for user-uploaded images.
+
+Observability and ops
+• Sentry for error tracking.
+• Basic logging structured with JSON and include request ids (use morgan + winston/pino).
+• Health endpoints for uptime checks.
+• Backups: enable MongoDB Atlas backup snapshot schedule.
+
+Acceptance criteria checklist for final delivery
+• All UI mockup screens implemented and responsive.
+• End-to-end flows: signup/login, search, view game, add to library, write review, follow/unfollow, view feed.
+• RAWG data displayed without exposing API key.
+• MongoDB schemas implemented with validations and indexes.
+• Basic unit and E2E tests passing in CI.
+• Deployable to Vercel + Render (or single-platform solution) with documented env variables.
+• README contains setup, env, seed commands, and common troubleshooting.
+
+Estimated milestones (suggested sprint plan)
+
+Table 2 – Initial Project Plan with Gantt Chart
+
+| Phase | Week 1 | Week 2 | Week 3 | Week 4 | Week 5 | Week 6 | Week 7 | Week 8 | Week 9 | Week 10 | Week 11 | Week 12 |
+|-------|:------:|:------:|:------:|:------:|:------:|:------:|:------:|:------:|:------:|:-------:|:-------:|:-------:|
+| **Project setup + infra**<br/>(repo, CI, Mongo Atlas, env) | █ | | | | | | | | | | | |
+| **Auth and user model + profile pages** | | █ | █ | | | | | | | | | |
+| **RAWG integration + discovery pages (SSR)** | | | █ | █ | █ | | | | | | | |
+| **Library CRUD + optimistic updates** | | | | | █ | █ | █ | | | | | |
+| **Reviews, comments, and feed aggregation** | | | | | | | █ | █ | █ | | | |
+| **Lists, import/export, badges** | | | | | | | | | █ | █ | | |
+| **Notifications, real-time (optional)** | | | | | | | | | | █ | █ | |
+| **Tests, accessibility pass, performance tuning, deploy + monitoring** | | | | | | | | | | | █ | █ |
+
+Legend: █ = Active phase
+
+Project setup + infra (repo, CI, Mongo Atlas, env).
+
+Auth and user model + profile pages.
+
+RAWG integration + discovery pages (SSR).
+
+Library CRUD + optimistic updates.
+
+Reviews, comments, and feed aggregation.
+
+Lists, import/export, badges.
+
+Notifications, real-time (optional).
+
+Tests, accessibility pass, performance tuning, deploy + monitoring.
+
+Developer notes and tips
+• Prefer server-side RAWG calls, cache aggressively, and provide fallbacks if RAWG is down.
+• Keep UI components decoupled and testable; create a design token system for colors, spacing, and typography.
+• Use incremental static regeneration (ISR) for game pages to combine SEO and fresher data.
+• For activity feed scaling, consider a denormalized activity collection and paginate by timestamp.
+• Implement feature flags for new social features (LaunchDarkly or simple env flags).
+
+Environment variables (example)
+• MONGODB_URI
+• JWT_SECRET
+• RAWG_API_KEY
+• NEXT_PUBLIC_API_URL (frontend)
+• CLOUDINARY_URL (if used)
+• REDIS_URL (if used)
+• SENTRY_DSN (if used)
